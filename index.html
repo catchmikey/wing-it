@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Wing It!</title>
+<style>
+  :root { --ink:#16324f; --sun:#ffc93c; --red:#ff5a4e; --blue:#2f80ed; --sky:#39a9f0; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#39a9f0; color:var(--ink);
+    font-family: ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Nunito",system-ui,sans-serif;
+    user-select:none; -webkit-user-select:none; touch-action:none; }
+  #game { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:24px; z-index:2; }
+  .screen.on { display:flex; }
+  .card { background:rgba(255,255,255,.95); border-radius:36px; padding:30px 44px; max-width:min(92vw,760px);
+    box-shadow:0 20px 60px rgba(0,0,0,.3); }
+  h1 { font-size:clamp(46px,9vw,92px); margin:0 0 6px; line-height:.95; letter-spacing:-1px; color:var(--red); }
+  h1 span { color:var(--blue); }
+  h2 { font-size:clamp(30px,5.5vw,54px); margin:0 0 10px; }
+  p { font-size:clamp(17px,2.4vw,22px); margin:8px 0; line-height:1.35; }
+  .moves { display:flex; gap:14px; justify-content:center; margin:18px 0 18px; flex-wrap:wrap; }
+  .move { background:#e6f4ff; border-radius:22px; padding:12px 14px; width:170px; font-weight:700; font-size:17px; }
+  .move b { display:block; font-size:42px; line-height:1.15; }
+  button { font:inherit; font-weight:800; font-size:clamp(22px,3.4vw,32px); border:0; border-radius:999px; cursor:pointer;
+    padding:18px 38px; color:#fff; background:var(--red); box-shadow:0 7px 0 #c93a30; margin:8px; }
+  button:active { transform:translateY(5px); box-shadow:0 2px 0 #c93a30; }
+  button.ghost { background:#fff; color:var(--ink); box-shadow:0 5px 0 #c9d9e8; font-size:clamp(16px,2.2vw,20px); padding:12px 24px; }
+  .seg { display:inline-flex; background:#e8eef5; border-radius:999px; padding:6px; margin:0 0 12px; }
+  .seg button { background:transparent; color:var(--ink); box-shadow:none; margin:0; padding:12px 26px; font-size:clamp(18px,2.6vw,24px); }
+  .seg button:active { transform:none; box-shadow:none; }
+  .seg button.sel { background:var(--blue); color:#fff; box-shadow:0 4px 0 #1f5fb8; }
+  .small { font-size:15px; opacity:.7; }
+  #setupMsg { position:fixed; left:0; right:0; bottom:4vh; text-align:center; z-index:4; pointer-events:none; }
+  #setupMsg .bubble { display:inline-block; background:#fff; border-radius:999px; padding:14px 34px; font-weight:800;
+    font-size:clamp(22px,4vw,42px); box-shadow:0 10px 30px rgba(0,0,0,.3); }
+  #setupMsg .sub { display:inline-block; background:rgba(22,50,79,.85); color:#fff; border-radius:999px; padding:8px 20px;
+    font-weight:700; font-size:clamp(15px,2.2vw,22px); margin-top:10px; }
+  #setupMsg .bar { width:min(60vw,420px); height:16px; background:#fff; border-radius:99px; margin:12px auto 0; overflow:hidden; }
+  #setupMsg .bar i { display:block; height:100%; width:0; background:var(--sun); border-radius:99px; }
+  .medal { font-size:clamp(64px,12vw,120px); line-height:1; }
+  .scores { display:flex; gap:40px; justify-content:center; margin:6px 0 10px; }
+  .sc small { display:block; font-weight:800; font-size:18px; }
+  .sc b { display:block; font-size:clamp(54px,10vw,96px); font-weight:900; line-height:1; }
+  .sc span { font-size:16px; color:var(--ink); opacity:.75; font-weight:700; }
+  #mute { position:fixed; left:14px; bottom:14px; z-index:5; font-size:22px; padding:10px 14px; background:#fff;
+    color:var(--ink); box-shadow:0 4px 0 #c9d9e8; margin:0; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<video id="video" playsinline muted autoplay></video>
+
+<div class="screen on" id="sTitle">
+  <div class="card">
+    <h1>Wing <span>It!</span></h1>
+    <p>You are the bird. Fly to the island and land on the bullseye!</p>
+    <div class="moves">
+      <div class="move"><b>🐦</b>Flap your arms to fly up</div>
+      <div class="move"><b>✈️</b>Arms out to float</div>
+      <div class="move"><b>🎯</b>Arms down to drop and land</div>
+    </div>
+    <div class="seg"><button id="b1" class="sel">🧍 1 player</button><button id="b2">🧍🧍 2 players</button></div><br>
+    <button id="bCam">Play with camera</button><br>
+    <button class="ghost" id="bKeys">Play with keyboard</button>
+    <p class="small"><a href="3d/" style="color:inherit">Try the new 3D version: longer flights, more to see</a></p>
+    <p class="small" id="titleNote">The camera only works on this device. Nothing is recorded or sent anywhere.</p>
+  </div>
+</div>
+
+<div class="screen" id="sLoad"><div class="card"><h2>Fluffing your feathers…</h2><p id="loadMsg">Waking up the camera</p></div></div>
+
+<div id="setupMsg" style="display:none"><div class="bubble" id="setupText">Step back!</div><br><div class="sub" id="setupSub"></div><div class="bar"><i id="setupBar"></i></div></div>
+
+<div class="screen" id="sPause"><div class="card"><h2>Where did you go?</h2><p>Step back in front of the camera to keep flying.</p></div></div>
+
+<div class="screen" id="sFinish">
+  <div class="card">
+    <div class="medal" id="fMedal">🏆</div>
+    <h2 id="fTitle">All landed!</h2>
+    <div class="scores" id="fScores"></div>
+    <p id="fBest"></p>
+    <p id="fAgain" style="font-weight:800">🙌 Hands up to play again!</p>
+    <button id="bAgain">Play again</button><br>
+    <button class="ghost" id="bHome">Change players</button>
+  </div>
+</div>
+
+<button id="mute" title="Sound">🔊</button>
+
+<script type="module">
+/* ============ Wing It! ============
+   Flap-your-arms flying game for 1 or 2 players. Sibling of Ski Wiggle and Swish Squad.
+   Pose tracking runs in the browser (MediaPipe Pose Landmarker).
+   Flapping = moving the arms DOWN fast. More arm travel per second = more lift and more speed.
+   Arms held out = slow float forward. Arms down by the sides = stop and drop.
+   Land on the island: the closer to the middle, the more points (up to 100). Stars on the way are bonus.
+   Sizes are in "screen heights" and arm moves in "torso lengths", so it works for kids and adults.
+   Tuning knobs live in CFG below. */
+const CFG = {
+  flights: 5,          // islands per game
+  gravity: 0.8,        // pull down (screen heights per second, per second)
+  liftPerFlap: 0.55,   // climb earned per torso length of downward arm travel. Raise to make flying easier
+  pushPerFlap: 0.09,   // forward speed earned per torso length of downward arm travel
+  flapSpeed: 1.2,      // arms must move down at least this fast to count as a flap (torso lengths per second)
+  maxClimb: 0.55,      // fastest climb
+  maxSpeed: 0.5,       // fastest forward speed
+  glideSink: 0.10,     // how fast you sink with arms out
+  dropSink: 0.75,      // how fast you sink with arms down
+  glideSpeed: 0.20,    // forward float speed with arms out
+  drag: 1.1,           // seconds for forward speed to settle after you stop flapping
+  brake: 0.35,         // seconds to stop going forward once the arms are down
+  keyFlap: 0.7,        // keyboard: how big one key press flap is
+  starPts: 10,         // bonus per star
+  flightSecs: 45,      // time limit per island
+  gold: 450, silver: 250   // 1-player medal scores (the most you can get is 650)
+};
+// the five islands: x = how far across the screen (0..1), y = how high (0 top, 1 bottom), hw = half width, move = sideways slide
+const LEVELS = [
+  { x:.62, y:.74, hw:.17, move:0,   say:'Land on the island!' },
+  { x:.82, y:.70, hw:.14, move:0,   say:'A bit further!' },
+  { x:.74, y:.40, hw:.13, move:0,   say:'Way up high!' },
+  { x:.86, y:.58, hw:.09, move:0,   say:'Tiny island!' },
+  { x:.72, y:.62, hw:.11, move:.13, say:'It is moving!' },
+];
+const TV = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
+const $ = id => document.getElementById(id);
+const cv = $('game'), ctx = cv.getContext('2d');
+const video = $('video');
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const sat = v => clamp(v,0,1);
+const lerp = (a,b,t) => a+(b-a)*t;
+const rnd = (a,b) => a + Math.random()*(b-a);
+const TAU = Math.PI*2;
+const FONT = 'ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif';
+const COLORS = ['#ff5a4e','#2f80ed'], DARK = ['#c93a30','#1f5fb8'], LIGHT = ['#ffd3cf','#cfe3ff'];
+const BR = 0.04, CLIFF_W = 0.27, CLIFF_Y = 0.52, WATER_Y = 0.9;   // bird size, start cliff, sea level
+
+let W=0, H=0, DPR=1, A=1.6;     // A = how many screen heights wide the world is
+const VR = { x:0, y:0, w:0, h:0 };   // where the camera picture sits during set-up
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio||1);
+  W = innerWidth; H = innerHeight; A = W/H;
+  cv.width = W*DPR; cv.height = H*DPR;
+}
+addEventListener('resize', resize); resize();
+const camAsp = () => video.videoWidth ? video.videoWidth/video.videoHeight : 16/9;
+function layout(){ const asp = camAsp(); VR.w = Math.min(W, H*asp); VR.h = VR.w/asp; VR.x = (W-VR.w)/2; VR.y = (H-VR.h)/2; }
+
+/* ---------- state ---------- */
+const S = { mode:'title', cam:false, n:1, holdT:0, upT:0, introT:0, resT:0, finT:0, armsReleased:false, lostT:0, t:0, flight:0, lastTick:99 };
+let F = null;   // the current flight: island + stars
+function mkPlayer(i){
+  return { i, score:0, landings:0, stars:0, pop:0, ready:false, upT:0,
+    pose:{ ok:false, lastSeen:0, armsUp:false, wings:false, close:false, far:false, lm:null },
+    hist:[], torso:0, arm:null, spread:1, thrust:0, stroke:false, face:null, keyDrop:false,
+    b:{ x:0, y:0, vx:0, vy:0, state:'perch', relX:0, flapT:0, t:0, msg:null } };
+}
+const players = [mkPlayer(0), mkPlayer(1)];
+let parts = [];
+const clouds = Array.from({length:7}, (_,i) => ({ x:rnd(0,1), y:rnd(.06,.5), s:rnd(.6,1.4), v:rnd(.006,.02) }));
+const active = () => players.slice(0, S.n);
+
+function show(id){ for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id===id); }
+function setMode(m){
+  S.mode = m;
+  show(m==='title'?'sTitle': m==='loading'?'sLoad': m==='paused'?'sPause': m==='finish'?'sFinish':'');
+  $('setupMsg').style.display = (m==='setup'||m==='ready') ? 'block':'none';
+}
+function resetPlayers(){
+  for (const P of players) Object.assign(P, { score:0, landings:0, stars:0, pop:0, ready:false, thrust:0, keyDrop:false });
+  parts = [];
+}
+
+/* ---------- sound ---------- */
+let AC=null, muted=false, noiseBuf=null;
+function audioOn(){
+  if (AC) { AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext||window.webkitAudioContext)();
+    noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = noiseBuf.getChannelData(0);
+    for (let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+  } catch(e){ AC=null; }
+}
+function tone(f, dur=.12, type='sine', vol=.14, to=null, delay=0){
+  if (!AC || muted) return;
+  const t = AC.currentTime+delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t+dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t+dur);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t+dur+.02);
+}
+function noise(dur=.25, freq=3000, vol=.2, type='highpass'){
+  if (!AC || muted || !noiseBuf) return;
+  const t = AC.currentTime, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = noiseBuf; f.type = type; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freq*.4, t+dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t+dur);
+  s.connect(f).connect(g).connect(AC.destination); s.start(t); s.stop(t+dur+.02);
+}
+const sfx = {
+  flap(){ noise(.14,700,.09,'bandpass'); },
+  star(){ tone(1320,.1,'triangle',.1); tone(1760,.16,'triangle',.1,null,.07); },
+  land(){ tone(150,.14,'sine',.16,90); tone(660,.12,'triangle',.1,null,.05); tone(880,.16,'triangle',.1,null,.14); },
+  bull(){ [784,1047,1319,1568].forEach((f,i)=>tone(f,.15,'triangle',.12,null,i*.07)); tone(150,.14,'sine',.16,90); },
+  splash(){ noise(.5,1600,.22,'lowpass'); tone(300,.3,'sine',.08,90); },
+  beep(hi){ tone(hi?880:440, hi?.4:.15, 'square', .09); },
+  tick(){ tone(1000,.05,'square',.05); },
+  win(){ [523,659,784,1047,784,1047].forEach((f,i)=>tone(f,.2,'triangle',.14,null,i*.13)); },
+};
+$('mute').onclick = () => { muted=!muted; $('mute').textContent = muted?'🔇':'🔊'; };
+
+/* ---------- flights ---------- */
+const hwOf = L => Math.min(L.hw, A*.12);
+function startGame(){ resetPlayers(); startFlight(0); }
+function startFlight(i){
+  const L = LEVELS[i % LEVELS.length], lift = rnd(.16,.3);
+  S.flight = i;
+  F = { L, t:0, tx:L.x*A, ty:L.y, hw:hwOf(L), left:CFG.flightSecs, stars:[] };
+  for (const u of [.32,.56,.8]){   // three stars on a curve from the nest to the island
+    const fx = lerp(CLIFF_W/A+.03, L.x, u);
+    F.stars.push({ fx, y:clamp(lerp(CLIFF_Y-.12, L.y-.14, u) - 4*lift*u*(1-u), .13, .8), got:false, pop:0, ph:rnd(0,TAU) });
+  }
+  for (const P of active()){
+    Object.assign(P.b, { x:S.n===1 ? .13 : .085+P.i*.1, y:CLIFF_Y-BR, vx:0, vy:0, state:'perch', relX:0, flapT:0, t:0, msg:null, far:false });
+    P.thrust = 0; P.hist = [];
+  }
+  S.introT = 2; S.lastTick = 99; setMode('intro'); sfx.beep(false);
+}
+function say(P, text, color='#fff'){ P.b.msg = { text, color, t:0 }; }
+function burst(x, y, n, colors, up=1){
+  for (let i=0;i<n;i++) parts.push({ x, y, vx:rnd(-.35,.35), vy:rnd(-.6,-.1)*up, g:1.2, life:rnd(.5,1.1), t:0, r:rnd(.006,.013), color:colors[i%colors.length] });
+}
+function land(P){
+  const B = P.b, d = Math.abs(B.x-F.tx)/F.hw;
+  const pts = d<.12 ? 100 : Math.max(10, Math.round(100*(1-d)/5)*5);
+  P.score += pts; P.landings++; P.pop = 1;
+  B.state = 'landed'; B.relX = B.x-F.tx; B.y = F.ty-BR; B.vx = B.vy = 0; B.t = 0;
+  if (pts===100){ sfx.bull(); say(P, 'BULLSEYE! +100', '#ffc93c'); burst(B.x, B.y, 30, [COLORS[P.i],'#ffc93c','#fff']); }
+  else { sfx.land(); say(P, (pts>=70?'Great landing! +':pts>=40?'Landed! +':'Just made it! +')+pts, '#7dffb0'); burst(B.x, B.y, 12, [COLORS[P.i],'#fff']); }
+}
+function splash(P){
+  const B = P.b; B.state = 'splash'; B.t = 0; B.vx = B.vy = 0; B.y = WATER_Y-BR*.4;
+  sfx.splash(); say(P, 'Splash! 💦', '#fff'); burst(B.x, WATER_Y, 22, ['#fff','#bfe6ff','#7cc8f5'], 1.4);
+}
+function stepBird(P, dt){
+  const B = P.b; B.t += dt; B.flapT = Math.max(0, B.flapT-dt);
+  if (B.msg){ B.msg.t += dt; }
+  const th = P.thrust; P.thrust = 0;
+  if (B.state==='landed'){ B.x = F.tx+B.relX; return; }
+  if (B.state==='splash') return;
+  if (B.state==='perch'){ if (th<=0) return; B.state = 'air'; B.vx = .06; B.vy = 0; }
+  if (th>0){ B.vy -= CFG.liftPerFlap*th; B.vx += CFG.pushPerFlap*th; B.flapT = .22;
+    if (Math.random()<.6) parts.push({ x:B.x-BR, y:B.y, vx:rnd(-.25,-.05), vy:rnd(.05,.3), g:.3, life:rnd(.4,.8), t:0, r:rnd(.005,.009), color:LIGHT[P.i] }); }
+  B.vy += CFG.gravity*dt;
+  const term = lerp(CFG.dropSink, CFG.glideSink, P.spread);          // arms out = float, arms down = drop
+  if (B.vy>term) B.vy += (term-B.vy)*Math.min(1, dt*6);
+  B.vy = Math.max(B.vy, -CFG.maxClimb);
+  B.vx += (CFG.glideSpeed*P.spread-B.vx)*Math.min(1, dt/lerp(CFG.brake, CFG.drag, P.spread));   // arms down = brake hard
+  B.vx = clamp(B.vx, 0, CFG.maxSpeed);
+  const f0 = B.y+BR; B.x += B.vx*dt; B.y += B.vy*dt;
+  if (B.y<.12){ B.y = .12; B.vy = Math.max(0, B.vy); }
+  if (B.x>A-.05){ B.x = A-.05; B.vx = 0; }
+  const f1 = B.y+BR;
+  if (B.x<CLIFF_W){    // back on the start cliff: sit down, flap to take off again
+    if (B.vy>=0 && f0<=CLIFF_Y+.002 && f1>=CLIFF_Y){ B.y = CLIFF_Y-BR; B.vx = B.vy = 0; B.state = 'perch'; return; }
+    if (f1>CLIFF_Y) B.x = CLIFF_W;
+  }
+  if (B.vy>=0 && f0<=F.ty+.004 && f1>=F.ty && Math.abs(B.x-F.tx)<=F.hw){ land(P); return; }
+  if (f1>=WATER_Y){ splash(P); return; }
+  if (!B.far && B.x>F.tx+F.hw+.06 && F.L.move===0){ B.far = true; say(P, 'Too far! Arms down 👇', '#fff'); }
+  for (const s of F.stars){
+    if (s.got) continue;
+    if (Math.hypot(B.x-s.fx*A, B.y-s.y) < BR+.045){ s.got = true; s.pop = 1; P.score += CFG.starPts; P.stars++; P.pop = 1; sfx.star();
+      burst(s.fx*A, s.y, 8, ['#ffc93c','#fff']); }
+  }
+}
+
+/* ---------- pose ---------- */
+const cam = { on:false, lm:null, lastT:-1 };
+async function startCamera(){
+  audioOn();
+  if (cam.on){ try { await cam.lm.setOptions({ numPoses:S.n }); } catch(e){} S.cam = true; toSetup(); return; }
+  setMode('loading');
+  try {
+    $('loadMsg').textContent = 'Waking up the camera';
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user', width:{ideal:1280}, height:{ideal:720} }, audio:false });
+    video.srcObject = stream; await video.play();
+    $('loadMsg').textContent = 'Teaching the computer to see you';
+    const { PoseLandmarker, FilesetResolver } = await import(TV+'/vision_bundle.mjs');
+    const fileset = await FilesetResolver.forVisionTasks(TV+'/wasm');
+    const make = delegate => PoseLandmarker.createFromOptions(fileset, { baseOptions:{ modelAssetPath:MODEL, delegate }, runningMode:'VIDEO', numPoses:S.n });
+    try { cam.lm = await make('GPU'); } catch(e){ cam.lm = await make('CPU'); }
+    cam.on = true; S.cam = true; toSetup();
+  } catch(e){
+    console.error(e);
+    $('titleNote').textContent = (location.protocol!=='https:' && location.hostname!=='localhost' && location.hostname!=='127.0.0.1')
+      ? 'The camera needs a secure (https) address. You can still play with the keyboard.'
+      : 'Could not open the camera ('+(e.name||'error')+'). Check camera permission, or play with the keyboard.';
+    setMode('title');
+  }
+}
+function toSetup(){ resetPlayers(); for (const P of players){ P.hist=[]; P.arm=null; } S.holdT=0; setMode('setup'); }
+
+function readPose(P, lm, now){
+  const ps = P.pose; ps.lm = lm;
+  const vis = (i,t=.5) => lm && lm[i] && (lm[i].visibility??1)>t;
+  if (!(vis(11)&&vis(12))){ ps.ok=false; ps.armsUp=false; ps.wings=false; return; }
+  const sy = (lm[11].y+lm[12].y)/2;
+  if (vis(23)&&vis(24)){ const t = Math.max(.05, (lm[23].y+lm[24].y)/2-sy); P.torso = P.torso ? P.torso+(t-P.torso)*.15 : t; }
+  if (!P.torso){ ps.ok=false; return; }
+  ps.ok = true; ps.lastSeen = now; ps.far = P.torso<.09; ps.close = P.torso>.4;
+  ps.armsUp = !!(vis(15)&&vis(16)&&lm[15].y<lm[0].y&&lm[16].y<lm[0].y);
+  if (vis(0,.3)){   // the face goes on the bird
+    const r = (vis(7,.3)&&vis(8,.3)) ? Math.abs(lm[7].x-lm[8].x)*.85 : P.torso*.2;
+    const f = { x:lm[0].x, y:lm[0].y-r*.25, r:Math.max(.02, r) };
+    P.face = P.face ? { x:lerp(P.face.x,f.x,.5), y:lerp(P.face.y,f.y,.5), r:lerp(P.face.r,f.r,.2) } : f;
+  }
+  // arm height: 0 = hands level with the shoulders, +1 = one torso length above, -1 = down by the hips
+  let a = 0, k = 0;
+  for (const [w,s] of [[15,11],[16,12]]){ if (!vis(w,.35)) continue; a += (lm[s].y-lm[w].y)/P.torso; k++; }
+  ps.wings = k===2;
+  if (!k) return;
+  a /= k;
+  const prevA = P.arm;
+  P.arm = prevA==null ? a : prevA+(a-prevA)*.7;
+  let prev = null; for (let i=P.hist.length-1;i>=0;i--){ if (now-P.hist[i].t>=60){ prev = P.hist[i]; break; } }
+  const v = prev ? (P.arm-prev.a)/((now-prev.t)/1000) : 0;     // + = arms going up, - = arms going down
+  P.hist.push({ t:now, a:P.arm }); while (P.hist.length && now-P.hist[0].t>1000) P.hist.shift();
+  if (prevA!=null && v < -CFG.flapSpeed && P.arm<prevA){
+    P.thrust += Math.min(prevA-P.arm, .6);
+    if (!P.stroke){ P.stroke = true; if (S.mode==='fly') sfx.flap(); }
+  } else if (v > -.3) P.stroke = false;
+  const sp = sat((P.arm+.9)/.6);
+  P.spread += (sp-P.spread)*.35;
+}
+// who is who: one player = the closest person. Two players = left person is Player 1, right person is Player 2.
+function assign(list){
+  const c = [];
+  for (const lm of list){ if (!lm||!lm[11]||!lm[12]||!lm[23]||!lm[24]) continue;
+    c.push({ lm, cx:1-(lm[11].x+lm[12].x)/2, size:(lm[23].y+lm[24].y)/2-(lm[11].y+lm[12].y)/2 }); }
+  if (S.n===1){ c.sort((a,b)=>b.size-a.size); return [c[0]?c[0].lm:null, null]; }
+  if (c.length>=2 && Math.abs(c[0].cx-c[1].cx)<.08){ c.sort((a,b)=>b.size-a.size); c.length=1; }  // same person seen twice
+  if (c.length>=2){ c.sort((a,b)=>a.cx-b.cx); return [c[0].lm, c[1].lm]; }
+  if (c.length===1) return c[0].cx<.5 ? [c[0].lm,null] : [null,c[0].lm];
+  return [null,null];
+}
+function pollPose(now){
+  if (!cam.on || !S.cam || video.readyState<2 || video.currentTime===cam.lastT) return;
+  cam.lastT = video.currentTime;
+  let list=[]; try { const r = cam.lm.detectForVideo(video, now); list = r.landmarks||[]; } catch(e){}
+  const a = assign(list);
+  for (let i=0;i<S.n;i++) readPose(players[i], a[i], now);
+}
+
+/* ---------- keyboard ---------- */
+function kbFlap(P){ if (S.mode!=='fly') return; P.thrust += CFG.keyFlap; sfx.flap(); }
+function keyPlayer(k, down){
+  const one = S.n===1, lower = k.toLowerCase();
+  if (lower==='w' || (one && (k===' '||k==='ArrowUp'))) return [players[0], 'flap'];
+  if (lower==='s' || (one && k==='ArrowDown')) return [players[0], 'drop'];
+  if (!one && k==='ArrowUp') return [players[1], 'flap'];
+  if (!one && k==='ArrowDown') return [players[1], 'drop'];
+  return null;
+}
+addEventListener('keydown', e => {
+  const k = e.key; if ([' ','Enter','ArrowUp','ArrowDown'].includes(k)) e.preventDefault();
+  if (k==='Escape'){ if (S.mode!=='title'&&S.mode!=='loading') setMode('title'); return; }
+  if (S.mode==='finish' && S.finT>.8 && !e.repeat && (k==='Enter'||k===' ')){ startGame(); return; }
+  if (S.cam) return;
+  const hit = keyPlayer(k); if (!hit) return;
+  if (hit[1]==='drop') hit[0].keyDrop = true; else if (!e.repeat) kbFlap(hit[0]);
+});
+addEventListener('keyup', e => { const hit = keyPlayer(e.key); if (hit && hit[1]==='drop') hit[0].keyDrop = false; });
+
+/* ---------- game flow ---------- */
+function finish(){
+  const act = active();
+  let title, medal;
+  if (S.n===1){
+    const s = players[0].score; medal = s>=CFG.gold?'🥇':s>=CFG.silver?'🥈':'🥉';
+    title = medal==='🥇'?'Top pilot!':medal==='🥈'?'Great flying!':'Nice flight!';
+    let best = +(localStorage.getItem('wingit-best')||0); const isBest = s>best;
+    if (isBest){ best = s; localStorage.setItem('wingit-best', best); }
+    $('fBest').textContent = isBest && s>0 ? 'New best score!' : 'Best so far: '+best;
+  } else {
+    const [a,b] = act; medal = '🏆';
+    title = a.score===b.score ? "It's a tie!" : 'Player '+(a.score>b.score?1:2)+' wins!';
+    $('fBest').textContent = '';
+  }
+  $('fMedal').textContent = medal; $('fTitle').textContent = title;
+  $('fScores').innerHTML = act.map(P=>`<div class="sc" style="color:${COLORS[P.i]}">${S.n>1?`<small>Player ${P.i+1}</small>`:''}<b>${P.score}</b><span>${P.landings} of ${CFG.flights} landings · ${P.stars} ⭐</span></div>`).join('');
+  $('fAgain').style.display = S.cam ? 'block':'none';
+  S.finT=0; S.armsReleased=false; S.upT=0;
+  sfx.win(); setMode('finish');
+}
+function update(dt, now){
+  layout();
+  const m = S.mode, act = active(); S.t += dt;
+  for (const c of clouds){ c.x += c.v*dt; if (c.x>1.2) c.x = -.2; }
+  if (!S.cam) for (const P of act){ P.spread += ((P.keyDrop?0:1)-P.spread)*Math.min(1,dt*10); P.arm = P.b.flapT>0 ? lerp(-.9,.9,P.b.flapT/.22) : (P.keyDrop?-1:0); }
+  if (m==='setup'){
+    const good = act.every(P=>P.pose.ok && P.pose.wings && !P.pose.close && !P.pose.far);
+    S.holdT = good ? S.holdT+dt : 0;
+    const gone = act.filter(P=>!P.pose.ok);
+    $('setupText').textContent = gone.length ? (S.n===1 ? 'Step back so we can see you!' : gone.length===2 ? 'Two players! Stand side by side' : 'Player '+(gone[0].i+1)+', where are you?')
+      : act.some(P=>P.pose.close) ? 'A little further back!' : act.some(P=>P.pose.far) ? 'Come a bit closer!'
+      : act.some(P=>!P.pose.wings) ? 'Stretch your arms out like wings!' : 'Perfect! Hold it…';
+    $('setupSub').textContent = S.n===2 ? 'Player 1 on the left, Player 2 on the right. Leave room to flap!' : 'Make sure we can see both hands when your arms are out';
+    $('setupBar').style.width = sat(S.holdT/1.2)*100+'%';
+    if (S.holdT>1.2){ S.lostT=0; for (const P of act){ P.ready=false; P.upT=0; } tone(660,.15,'triangle'); setMode('ready');
+      $('setupText').textContent = '🙌 Hands up to start!'; $('setupSub').textContent = 'Then flap your arms to fly'; $('setupBar').style.width='0%'; }
+  } else if (m==='ready'){
+    S.lostT = act.every(P=>P.pose.ok) ? 0 : S.lostT+dt; if (S.lostT>1.5){ S.holdT=0; setMode('setup'); return; }
+    for (const P of act){ P.upT = P.pose.armsUp ? P.upT+dt : 0; if (P.upT>.5 && !P.ready){ P.ready=true; tone(880,.1,'triangle'); } }
+    $('setupBar').style.width = act.filter(P=>P.ready).length/act.length*100+'%';
+    if (act.every(P=>P.ready)) startGame();
+  } else if (m==='intro'){
+    S.introT -= dt; for (const P of act) P.thrust = 0;
+    if (S.introT<=0){ sfx.beep(true); setMode('fly'); }
+  } else if (m==='fly'){
+    if (S.cam && act.every(P=>now-P.pose.lastSeen>2000)){ setMode('paused'); return; }
+    F.t += dt; F.hw = hwOf(F.L); F.tx = F.L.x*A + Math.sin(F.t*.9)*F.L.move*A;
+    for (const P of act) stepBird(P, dt);
+    if (act.some(P=>P.b.state!=='perch')) F.left -= dt;
+    const sec = Math.ceil(F.left);
+    if (sec<=5 && sec!==S.lastTick && sec>0){ S.lastTick = sec; sfx.tick(); }
+    if (F.left<=0) for (const P of act) if (P.b.state==='air'||P.b.state==='perch'){ P.b.state='out'; say(P,"Time's up!",'#fff'); }
+    if (act.every(P=>['landed','splash','out'].includes(P.b.state))){ S.resT = 0; setMode('result'); }
+  } else if (m==='result'){
+    S.resT += dt; F.t += dt; F.tx = F.L.x*A + Math.sin(F.t*.9)*F.L.move*A;
+    for (const P of act) stepBird(P, dt);
+    if (S.resT>2.6){ if (S.flight+1>=CFG.flights) finish(); else startFlight(S.flight+1); }
+  } else if (m==='paused'){
+    if (act.some(P=>P.pose.ok)) setMode('fly');
+  } else if (m==='finish'){
+    S.finT += dt;
+    if (S.cam){ const up = act.some(P=>P.pose.armsUp); if (!up) S.armsReleased=true; S.upT = (up&&S.armsReleased&&S.finT>2) ? S.upT+dt : 0; if (S.upT>.5) startGame(); }
+  }
+  if (m!=='fly' && m!=='result') for (const P of players) P.thrust = 0;
+  if (F) for (const s of F.stars) s.pop = Math.max(0, s.pop-dt*3);
+  for (const p of parts){ p.t+=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=p.g*dt; }
+  parts = parts.filter(p=>p.t<p.life);
+  for (const P of players) P.pop = Math.max(0, P.pop-dt*4);
+}
+
+/* ---------- drawing (world sizes are in screen heights: multiply by H) ---------- */
+function rr(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); }
+function text(t,x,y,size,color,stroke=null,align='center'){
+  ctx.font = `900 ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (stroke){ ctx.lineJoin='round'; ctx.lineWidth=size*.18; ctx.strokeStyle=stroke; ctx.strokeText(t,x,y); }
+  ctx.fillStyle = color; ctx.fillText(t,x,y);
+}
+function drawSky(){
+  let g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#2f8fe6'); g.addColorStop(.7,'#8fd3ff'); g.addColorStop(1,'#d8f1ff');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = '#ffe27a'; ctx.beginPath(); ctx.arc(W*.6,H*.14,H*.07,0,TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,226,122,.25)'; ctx.beginPath(); ctx.arc(W*.6,H*.14,H*.11,0,TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  for (const c of clouds){ const x = c.x*W, y = c.y*H, r = H*.04*c.s;
+    ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.arc(x+r*1.1,y-r*.45,r*1.15,0,TAU); ctx.arc(x+r*2.3,y,r*.95,0,TAU); ctx.arc(x+r*1.1,y+r*.3,r*1.2,0,TAU); ctx.fill(); }
+  ctx.fillStyle = '#7fc8a0'; ctx.beginPath(); ctx.moveTo(0,H*WATER_Y);    // far hills
+  for (let i=0;i<=24;i++){ const x = i/24*W; ctx.lineTo(x, H*(WATER_Y-.05-.035*Math.sin(i*.9)-.02*Math.sin(i*2.3+1))); }
+  ctx.lineTo(W,H*WATER_Y); ctx.fill();
+}
+function drawWater(){
+  for (let k=0;k<3;k++){
+    const y0 = H*(WATER_Y+k*.03); ctx.fillStyle = ['#2b86d9','#2477c7','#1d68b3'][k];
+    ctx.beginPath(); ctx.moveTo(0,H);
+    for (let x=0;x<=W+20;x+=20) ctx.lineTo(x, y0+Math.sin(x*.012+S.t*(1.5-k*.3)+k*2)*H*.008);
+    ctx.lineTo(W,H); ctx.fill();
+  }
+}
+function drawCliff(){
+  const w = CLIFF_W*H, y = CLIFF_Y*H;
+  ctx.fillStyle = '#8a6a4a'; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.lineTo(w*.82,H*.75); ctx.lineTo(w*.9,H); ctx.lineTo(0,H); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.moveTo(w,y); ctx.lineTo(w*.82,H*.75); ctx.lineTo(w*.9,H); ctx.lineTo(w*.6,H); ctx.lineTo(w*.7,y); ctx.fill();
+  ctx.fillStyle = '#5fbf5a'; rr(-10,y-H*.012,w+10+H*.012,H*.03,H*.015); ctx.fill();
+  ctx.strokeStyle = '#a8793f'; ctx.lineWidth = H*.012; ctx.lineCap = 'round';     // the nest
+  const nx = (S.n===1?.13:.135)*H, nw = (S.n===1?.075:.13)*H;
+  for (let i=0;i<3;i++){ ctx.beginPath(); ctx.ellipse(nx, y-H*.004-i*H*.008, nw-i*H*.006, H*.02, 0, 0, Math.PI); ctx.stroke(); }
+}
+function drawIsland(){
+  const x = F.tx*H, y = F.ty*H, hw = F.hw*H, ry = Math.max(6, H*.016);
+  ctx.fillStyle = '#8a6a4a'; ctx.beginPath(); ctx.moveTo(x-hw,y); ctx.quadraticCurveTo(x-hw*.5,y+hw*.9,x,y+hw*1.05); ctx.quadraticCurveTo(x+hw*.55,y+hw*.8,x+hw,y); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.beginPath(); ctx.moveTo(x+hw*.2,y); ctx.quadraticCurveTo(x+hw*.2,y+hw*.7,x,y+hw*1.05); ctx.quadraticCurveTo(x+hw*.55,y+hw*.8,x+hw,y); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = H*.006; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,y-H*.1); ctx.stroke();   // flag
+  ctx.fillStyle = '#ffc93c'; ctx.beginPath(); ctx.moveTo(x,y-H*.1); ctx.lineTo(x+H*.05+Math.sin(S.t*5)*H*.004,y-H*.082); ctx.lineTo(x,y-H*.064); ctx.fill();
+  const ring = (f,c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x,y,hw*f,ry*(.55+.45*f),0,0,TAU); ctx.fill(); };
+  ring(1.04,'#4aa84a'); ring(1,'#ff5a4e'); ring(.72,'#fff'); ring(.44,'#ff5a4e'); ring(.14,'#ffc93c');
+}
+function drawStar(x,y,r,rot){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(rot); ctx.beginPath();
+  for (let i=0;i<10;i++){ const a = i/10*TAU-Math.PI/2, q = i%2 ? r*.45 : r; ctx.lineTo(Math.cos(a)*q, Math.sin(a)*q); }
+  ctx.closePath(); ctx.fillStyle = '#ffc93c'; ctx.fill(); ctx.lineWidth = r*.16; ctx.strokeStyle = '#e09a00'; ctx.lineJoin = 'round'; ctx.stroke(); ctx.restore();
+}
+function drawFace(P, r){
+  const f = P.face, vw = video.videoWidth, vh = video.videoHeight;
+  if (!(S.cam && f && vw)) return false;
+  const rp = f.r*vw;
+  ctx.save(); ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.clip(); ctx.scale(-1,1);
+  try { ctx.drawImage(video, f.x*vw-rp, f.y*vh-rp, rp*2, rp*2, -r, -r, r*2, r*2); } catch(e){}
+  ctx.restore(); return true;
+}
+function drawBird(P){
+  const B = P.b, s = BR*H, x = B.x*H;
+  let y = B.y*H, alpha = 1, arm = clamp(P.arm ?? 0, -1, 1.1);
+  if (B.state==='splash'){ y += Math.min(B.t,1)*s*1.6; alpha = 1-sat((B.t-.3)/.8);
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 3;
+    for (let k=0;k<2;k++){ const u = (B.t*.8+k*.5)%1; ctx.globalAlpha = 1-u; ctx.beginPath(); ctx.ellipse(x,WATER_Y*H,s*(1+u*3),s*.3*(1+u),0,0,TAU); ctx.stroke(); }
+    ctx.globalAlpha = 1; if (alpha<=0) return; }
+  if (B.state==='landed'){ y -= Math.abs(Math.sin(Math.min(B.t,.9)*10))*s*.5*(1-sat(B.t/.9)); arm = B.t<1.2 ? Math.sin(B.t*14)*.6+.4 : -.9; }
+  if (B.state==='perch' && S.mode==='intro') arm = -.9;
+  if (B.state==='air'){     // shadow under the bird, to help aim
+    const over = Math.abs(B.x-F.tx)<=F.hw && B.y<F.ty, gy = (over ? F.ty : B.x<CLIFF_W ? CLIFF_Y : WATER_Y)*H;
+    ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x,gy,s*.9,s*.22,0,0,TAU); ctx.fill();
+  }
+  const tilt = B.state==='air' ? clamp(B.vy*.7,-.35,.5) : 0;
+  const wing = (color, k) => { ctx.save(); ctx.translate(-s*.15,-s*.2); ctx.rotate(Math.atan2(-arm, -.55)); ctx.fillStyle = color;
+    ctx.beginPath(); ctx.ellipse(s*.95*k,0,s*1.0*k,s*.42*k,0,0,TAU); ctx.fill(); ctx.restore(); };
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x,y); ctx.rotate(tilt);
+  ctx.fillStyle = DARK[P.i]; ctx.beginPath(); ctx.moveTo(-s*.8,0); ctx.lineTo(-s*1.9,-s*.55); ctx.lineTo(-s*1.75,s*.35); ctx.fill();   // tail
+  wing(DARK[P.i], .9);
+  ctx.strokeStyle = '#f59f00'; ctx.lineWidth = s*.14; ctx.lineCap = 'round';      // feet
+  ctx.beginPath(); ctx.moveTo(-s*.2,s*.8); ctx.lineTo(-s*.2,s*1.02); ctx.moveTo(s*.3,s*.8); ctx.lineTo(s*.3,s*1.02); ctx.stroke();
+  ctx.fillStyle = COLORS[P.i]; ctx.beginPath(); ctx.ellipse(0,0,s*1.2,s,0,0,TAU); ctx.fill();
+  ctx.fillStyle = LIGHT[P.i]; ctx.beginPath(); ctx.ellipse(s*.25,s*.3,s*.75,s*.55,0,0,TAU); ctx.fill();
+  ctx.save(); ctx.translate(s*.95,-s*.95); const hr = s*.9;       // head
+  ctx.fillStyle = '#f59f00'; ctx.beginPath(); ctx.moveTo(hr*.75,-hr*.3); ctx.lineTo(hr*1.6,hr*.1); ctx.lineTo(hr*.7,hr*.45); ctx.fill();
+  ctx.fillStyle = COLORS[P.i]; ctx.beginPath(); ctx.arc(-hr*.1,-hr*.95,hr*.3,0,TAU); ctx.arc(hr*.25,-hr*.95,hr*.25,0,TAU); ctx.fill();
+  ctx.fillStyle = COLORS[P.i]; ctx.beginPath(); ctx.arc(0,0,hr,0,TAU); ctx.fill();
+  ctx.rotate(-tilt);
+  if (!drawFace(P, hr*.86)){ ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hr*.3,-hr*.15,hr*.36,0,TAU); ctx.fill();
+    ctx.fillStyle = '#16324f'; ctx.beginPath(); ctx.arc(hr*.42,-hr*.12,hr*.17,0,TAU); ctx.fill(); }
+  ctx.restore();
+  wing(DARK[P.i], 1); ctx.save(); ctx.globalAlpha = alpha*.55; wing(COLORS[P.i], .8); ctx.restore();
+  ctx.restore();
+  if (S.n>1 && B.state!=='splash'){ const fs = clamp(H*.028,13,24), ny = y-s*2.9;
+    ctx.fillStyle = COLORS[P.i]; rr(x-fs*1.1,ny-fs*.7,fs*2.2,fs*1.4,fs*.7); ctx.fill(); text('P'+(P.i+1),x,ny+1,fs,'#fff'); }
+  if (B.msg && B.msg.t<2.4){ const t = B.msg.t, sc = t<.15 ? t/.15*1.2 : t<.25 ? 1.2-(t-.15)*2 : 1, fs = clamp(H*.06,22,56)*sc;
+    ctx.globalAlpha = sat((2.4-t)*3);
+    ctx.font = `900 ${fs}px ${FONT}`; const half = ctx.measureText(B.msg.text).width/2+10;
+    text(B.msg.text, clamp(x, half, W-half), Math.max(fs, y-s*(S.n>1?4.4:3.2)-t*10), fs, B.msg.color, 'rgba(15,25,55,.9)'); ctx.globalAlpha = 1; }
+}
+const BONES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+function drawSkeleton(P, R=VR){
+  const lm = P.pose.lm; if (!lm || !P.pose.ok) return;
+  const pt = i => [R.x+(1-lm[i].x)*R.w, R.y+lm[i].y*R.h], vis = i => lm[i] && (lm[i].visibility??1)>.4;
+  ctx.lineCap = 'round'; ctx.lineWidth = Math.max(3,R.h*.014); ctx.strokeStyle = P.ready && R===VR ? '#ffc93c' : COLORS[P.i]; ctx.globalAlpha = .9;
+  for (const [a,b] of BONES){ if (!vis(a)||!vis(b)) continue; const p = pt(a), q = pt(b); ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(q[0],q[1]); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+  if (S.n>1 && lm[0]){ const [nx,ny0] = pt(0), ny = ny0-P.torso*.75*R.h, fs = clamp(R.h*.035,R===VR?14:9,30);
+    ctx.fillStyle = COLORS[P.i]; rr(nx-fs*1.1,ny-fs*.7,fs*2.2,fs*1.4,fs*.7); ctx.fill(); text('P'+(P.i+1),nx,ny+1,fs,'#fff'); }
+}
+// the little camera box: you, with the lines on your body, so you can see what the game sees
+function camBox(){
+  const w = clamp(W*.24, 150, 320), h = w/camAsp(), m = 14;
+  return { x:W-w-m, y:m, w, h };
+}
+function drawCamBox(){
+  if (!S.cam || video.readyState<2) return;
+  const R = camBox(), r = 16;
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; rr(R.x+3,R.y+5,R.w,R.h,r); ctx.fill();
+  ctx.save(); rr(R.x,R.y,R.w,R.h,r); ctx.clip();
+  ctx.translate(R.x+R.w,R.y); ctx.scale(-1,1); ctx.drawImage(video,0,0,R.w,R.h);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  for (const P of active()) drawSkeleton(P, R);
+  ctx.restore();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; rr(R.x,R.y,R.w,R.h,r); ctx.stroke();
+}
+function pill(label, cx, y, fs, bg, fg, pop=0){
+  ctx.font = `900 ${fs}px ${FONT}`; const w = Math.max(fs*1.9, ctx.measureText(label).width+fs*.9), k = 1+pop*.25;
+  ctx.save(); ctx.translate(cx,y); ctx.scale(k,k);
+  ctx.fillStyle = bg; rr(-w/2,-fs*.75,w,fs*1.5,fs*.4); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; rr(-w/2,-fs*.75,w,fs*1.5,fs*.4); ctx.stroke();
+  text(label,0,fs*.04,fs,fg); ctx.restore(); return w;
+}
+function hud(){
+  const fs = clamp(H*.065,26,56), pad = H*.03, y = pad+fs*.75;
+  for (const P of active()){
+    ctx.font = `900 ${fs}px ${FONT}`; const w = Math.max(fs*1.9, ctx.measureText(String(P.score)).width+fs*.9);
+    const right = S.cam ? camBox().x-pad : W-pad;
+    pill(String(P.score), P.i ? right-w/2 : pad+w/2, y, fs, COLORS[P.i], '#fff', P.pop);
+  }
+  pill('Island '+(S.flight+1)+' of '+CFG.flights, W/2, y, fs*.55, 'rgba(255,255,255,.95)', '#16324f');
+  if (S.mode==='fly' && F.left<=10) text(String(Math.max(0,Math.ceil(F.left))), W/2, y+fs*1.3, fs*.9, '#ffc93c', 'rgba(15,25,55,.9)');
+  if (S.mode==='fly' && S.flight===0 && F.t<9){ ctx.globalAlpha = sat((9-F.t)*2); const hs = clamp(W*.024,14,30);
+    const line = S.cam ? '🐦 Flap to fly   ✈️ Arms out to float   🎯 Arms down to drop'
+      : S.n===1 ? 'Space = flap   ·   hold ↓ = drop' : 'P1: W flap, S drop   ·   P2: ↑ flap, ↓ drop';
+    ctx.font = `900 ${hs}px ${FONT}`; const w = ctx.measureText(line).width+hs*1.6;
+    ctx.fillStyle = 'rgba(22,50,79,.9)'; rr(W/2-w/2,H-hs*2.6,w,hs*1.9,hs*.95); ctx.fill();
+    text(line, W/2, H-hs*1.62, hs, '#fff'); ctx.globalAlpha = 1; }
+}
+function render(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const m = S.mode;
+  if (S.cam && (m==='setup'||m==='ready')){
+    ctx.fillStyle = '#141b33'; ctx.fillRect(0,0,W,H);
+    if (video.readyState>=2){ ctx.save(); ctx.translate(VR.x+VR.w,VR.y); ctx.scale(-1,1); ctx.drawImage(video,0,0,VR.w,VR.h); ctx.restore(); }
+    if (S.n>1){ ctx.setLineDash([14,14]); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(VR.x+VR.w/2,VR.y+VR.h*.2); ctx.lineTo(VR.x+VR.w/2,VR.y+VR.h); ctx.stroke(); ctx.setLineDash([]); }
+    for (const P of active()) drawSkeleton(P);
+    return;
+  }
+  drawSky(); drawCliff();
+  const playing = F && (m==='intro'||m==='fly'||m==='result'||m==='paused');
+  if (playing){
+    drawIsland(); drawCamBox();
+    for (const s of F.stars){
+      if (s.got && s.pop<=0) continue;
+      ctx.globalAlpha = s.got ? s.pop : 1;
+      drawStar(s.fx*W, (s.y+Math.sin(S.t*2.5+s.ph)*.008)*H, H*.032*(s.got ? 1+(1-s.pop)*1.5 : 1), Math.sin(S.t*2+s.ph)*.2);
+      ctx.globalAlpha = 1;
+    }
+    for (const P of active()) drawBird(P);
+  }
+  for (const p of parts){ ctx.globalAlpha = 1-p.t/p.life; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x*H,p.y*H,p.r*H,0,TAU); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  drawWater();
+  if (playing){
+    hud();
+    if (m==='intro'){ const u = sat((2-S.introT)/.25), big = Math.min(W*.1,H*.16)*(.7+.3*u);
+      text('Island '+(S.flight+1), W/2, H*.36, big, '#ffc93c', 'rgba(15,25,55,.9)');
+      text(F.L.say, W/2, H*.36+big*.85, big*.45, '#fff', 'rgba(15,25,55,.9)'); }
+    if (m==='fly' && F.t<.8) text('GO!', W/2, H*.4, Math.min(W*.14,H*.24)*(1+F.t*.3), '#7dffb0', 'rgba(15,25,55,.9)');
+    if (m==='fly' && F.t>3.5 && active().every(P=>P.b.state==='perch')){
+      ctx.globalAlpha = .6+.4*Math.sin(S.t*6);
+      text(S.cam ? 'Flap your arms!' : 'Press '+(S.n===1?'Space':'W or ↑')+' to flap!', W/2, H*.3, Math.min(W*.07,H*.1), '#fff', 'rgba(15,25,55,.9)'); ctx.globalAlpha = 1; }
+  }
+}
+
+/* ---------- loop + buttons ---------- */
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(.05,(now-last)/1000); last = now;
+  pollPose(now); update(dt,now); render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+function pick(n){ S.n = n; $('b1').classList.toggle('sel',n===1); $('b2').classList.toggle('sel',n===2); }
+$('b1').onclick = () => pick(1);
+$('b2').onclick = () => pick(2);
+$('bCam').onclick = startCamera;
+$('bKeys').onclick = () => { audioOn(); S.cam = false; startGame(); };
+$('bAgain').onclick = () => { audioOn(); startGame(); };
+$('bHome').onclick = () => setMode('title');
+window.WING = { S, CFG, LEVELS, players, readPose, setMode, startGame, startFlight, pick, get F(){ return F; }, get A(){ return A; },
+  tick(n=1,dt=1/60,now=performance.now()){ for (let i=0;i<n;i++) update(dt,now+i*dt*1000); render(); } }; // debug hook
+</script>
+</body>
+</html>
